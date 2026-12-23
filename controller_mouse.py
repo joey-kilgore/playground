@@ -2,6 +2,7 @@
 
 Setup:  pip install pygame-ce
 Run:    python controller_mouse.py
+Test:   python controller_mouse.py --test   (prints what each button sends)
 """
 import ctypes
 import os
@@ -77,6 +78,24 @@ def find_controller():
     return None
 
 
+def button_test(pad):
+    """Print what is pressed, both as SDL maps it and as the hardware reports it."""
+    names = {getattr(pygame, n): n.replace("CONTROLLER_BUTTON_", "")
+             for n in dir(pygame) if n.startswith("CONTROLLER_BUTTON_") and not n.endswith(("MAX", "INVALID"))}
+    raw = pad.as_joystick()
+    print("Press one button at a time. Ctrl+C to stop.")
+    last = None
+    while pad.attached():
+        time.sleep(1 / 60)
+        pygame.event.pump()
+        mapped = [name for number, name in sorted(names.items()) if pad.get_button(number)]
+        numbers = [i for i in range(raw.get_numbuttons()) if raw.get_button(i)]
+        if (mapped, numbers) != last:
+            last = mapped, numbers
+            if mapped or numbers:
+                print(f"mapped: {mapped}   raw buttons: {numbers}")
+
+
 def main():
     if user32 is None:
         sys.exit("This script only works on Windows.")
@@ -90,6 +109,12 @@ def main():
     pad = find_controller()
     if pad is None:
         sys.exit("No usable controller. Check the cable (it must carry data) and close Steam.")
+    if "--test" in sys.argv:
+        try:
+            button_test(pad)
+        except KeyboardInterrupt:
+            pass
+        return
 
     print("Left stick: move      Right stick: scroll     L (hold): slow/precise")
     print("Hold R: window switcher, pick with left stick or D-pad, release to open")
