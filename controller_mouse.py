@@ -31,6 +31,20 @@ def mouse(flags, dx=0, dy=0, data=0):
     user32.mouse_event(flags, dx, dy, data, 0)
 
 
+def move(dx, dy):
+    """Move as real mouse input, so that apps register drags.
+
+    Uses absolute coordinates to avoid Windows pointer acceleration.
+    """
+    point = (ctypes.c_long * 2)()
+    user32.GetCursorPos(point)
+    left, top, width, height = (user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))  # all monitors
+    x = max(0, min(width - 1, point[0] + dx - left))
+    y = max(0, min(height - 1, point[1] + dy - top))
+    # MOVE | ABSOLUTE | VIRTUALDESK, scaled to 0..65535 and rounded up
+    mouse(0x0001 | 0x8000 | 0x4000, -(-x * 65536 // width), -(-y * 65536 // height))
+
+
 def key(vk, down):
     extended = 1 if vk in (0x25, 0x26, 0x27, 0x28, 0x5B) else 0
     user32.keybd_event(vk, 0, extended | (0 if down else 2), 0)
@@ -180,9 +194,7 @@ def main():
             dx, dy = int(rem_x), int(rem_y)
             rem_x, rem_y = rem_x - dx, rem_y - dy
             if dx or dy:
-                point = (ctypes.c_long * 2)()
-                user32.GetCursorPos(point)
-                user32.SetCursorPos(point[0] + dx, point[1] + dy)
+                move(dx, dy)
 
             rem_sy -= stick(pad.get_axis(pygame.CONTROLLER_AXIS_RIGHTY)) * SCROLL_SPEED * dt
             rem_sx += stick(pad.get_axis(pygame.CONTROLLER_AXIS_RIGHTX)) * SCROLL_SPEED * dt
