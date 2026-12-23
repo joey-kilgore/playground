@@ -22,6 +22,7 @@ POINTER_SPEED = 1400   # pixels per second at full stick
 PRECISION = 0.3        # speed multiplier while R is held
 SCROLL_SPEED = 1500    # wheel units per second (120 = one notch)
 DEADZONE = 0.15        # raise this if the pointer drifts
+SWITCH_LINGER = 0.8    # seconds the window switcher stays open after L/R is let go
 
 user32 = ctypes.windll.user32 if sys.platform == "win32" else None
 
@@ -76,7 +77,8 @@ def main():
     if pad is None:
         sys.exit("No usable controller. Check the cable (it must carry data) and close Steam.")
 
-    print("Left stick: move      Right stick: scroll     R: slow/precise")
+    print("Left stick: move      Right stick: scroll     Click left stick (hold): slow/precise")
+    print("R: next window (Alt+Tab)   L: previous window (Alt+Shift+Tab)")
     print("A or ZR: left click   B or ZL: right click    D-pad: arrow keys")
     print("X: on-screen keyboard  Y: Escape   +: pause   -: quit")
 
@@ -90,6 +92,7 @@ def main():
     }
     held, was = {}, {}
     paused = False
+    alt_until = None  # set while Alt is held down for window switching
     rem_x = rem_y = rem_sx = rem_sy = 0.0
     last = time.perf_counter()
 
@@ -105,7 +108,19 @@ def main():
             (down if want else up)()
             held[name] = want
 
+    def tap(vk):
+        key(vk, True)
+        key(vk, False)
+
+    def end_switch():
+        """Let go of Alt, which picks the highlighted window."""
+        nonlocal alt_until
+        if alt_until is not None:
+            key(0x12, False)
+            alt_until = None
+
     def release_all():
+        end_switch()
         for name, (down, up) in clicks.items():
             hold(name, False, lambda: None, lambda: mouse(up))
         for vk in arrows.values():
@@ -126,15 +141,32 @@ def main():
                 print("Paused" if paused else "Resumed")
             kb = pressed(pygame.CONTROLLER_BUTTON_X)
             esc = pressed(pygame.CONTROLLER_BUTTON_Y)
+            forward = pressed(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER)
+            back = pressed(pygame.CONTROLLER_BUTTON_LEFTSHOULDER)
             if paused:
                 continue
+            if forward or back:
+                if alt_until is None:
+                    key(0x12, True)   # Alt
+                    alt_until = now
+                if back:
+                    key(0x10, True)   # Shift
+                tap(0x09)             # Tab
+                if back:
+                    key(0x10, False)
+            if alt_until is not None:
+                if (pad.get_button(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER)
+                        or pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSHOULDER)):
+                    alt_until = now + SWITCH_LINGER
+                elif now >= alt_until:
+                    end_switch()
             if kb:
                 toggle_keyboard()
             if esc:
                 key(0x1B, True)
                 key(0x1B, False)
 
-            slow = PRECISION if pad.get_button(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER) else 1.0
+            slow = PRECISION if pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSTICK) else 1.0
             rem_x += stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)) * POINTER_SPEED * slow * dt
             rem_y += stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY)) * POINTER_SPEED * slow * dt
             dx, dy = int(rem_x), int(rem_y)
