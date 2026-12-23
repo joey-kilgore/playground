@@ -20,7 +20,7 @@ import pygame
 from pygame._sdl2 import controller
 
 POINTER_SPEED = 1400   # pixels per second at full stick
-PRECISION = 0.3        # speed multiplier while L (or the left stick click) is held
+PRECISION = 0.3        # speed multiplier while ZL (or the left stick click) is held
 SCROLL_SPEED = 1500    # wheel units per second (120 = one notch)
 DEADZONE = 0.15        # raise this if the pointer drifts
 SWITCH_REPEAT = 0.25   # seconds between steps while the stick is held in the switcher
@@ -125,9 +125,9 @@ def main():
             pass
         return
 
-    print("Left stick: move      Right stick: scroll     L (hold): slow/precise")
+    print("Left stick: move      Right stick: scroll     ZL (hold): slow/precise")
     print("Hold R: window switcher, pick with left stick or D-pad, release to open")
-    print("A or ZR: left click   B or ZL: right click    D-pad: arrow keys")
+    print("A or ZR: left click   B: right click    D-pad: arrow keys")
     print("X: on-screen keyboard  Y: Escape   +: pause   -: quit")
 
     # button -> (mouse down flag, mouse up flag)
@@ -221,7 +221,7 @@ def main():
                 continue
             end_switch()
 
-            slow = PRECISION if (pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSHOULDER)
+            slow = PRECISION if (pad.get_axis(pygame.CONTROLLER_AXIS_TRIGGERLEFT) > 16000
                                  or pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSTICK)) else 1.0
             rem_x += stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)) * POINTER_SPEED * slow * dt
             rem_y += stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY)) * POINTER_SPEED * slow * dt
@@ -242,8 +242,7 @@ def main():
             wants = {
                 "left": pad.get_button(pygame.CONTROLLER_BUTTON_A)
                 or pad.get_axis(pygame.CONTROLLER_AXIS_TRIGGERRIGHT) > 16000,
-                "right": pad.get_button(pygame.CONTROLLER_BUTTON_B)
-                or pad.get_axis(pygame.CONTROLLER_AXIS_TRIGGERLEFT) > 16000,
+                "right": pad.get_button(pygame.CONTROLLER_BUTTON_B),
             }
             for name, (down, up) in clicks.items():
                 hold(name, bool(wants[name]), lambda: mouse(down), lambda: mouse(up))
