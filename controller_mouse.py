@@ -22,7 +22,7 @@ POINTER_SPEED = 1400   # pixels per second at full stick
 PRECISION = 0.3        # speed multiplier while R is held
 SCROLL_SPEED = 1500    # wheel units per second (120 = one notch)
 DEADZONE = 0.15        # raise this if the pointer drifts
-SWITCH_LINGER = 0.8    # seconds the window switcher stays open after L/R is let go
+SWITCH_REPEAT = 0.25   # seconds between steps while the stick is held in the switcher
 
 user32 = ctypes.windll.user32 if sys.platform == "win32" else None
 
@@ -78,7 +78,7 @@ def main():
         sys.exit("No usable controller. Check the cable (it must carry data) and close Steam.")
 
     print("Left stick: move      Right stick: scroll     Click left stick (hold): slow/precise")
-    print("R: next window (Alt+Tab)   L: previous window (Alt+Shift+Tab)")
+    print("Hold R: window switcher, pick with left stick or D-pad, release to open")
     print("A or ZR: left click   B or ZL: right click    D-pad: arrow keys")
     print("X: on-screen keyboard  Y: Escape   +: pause   -: quit")
 
@@ -92,7 +92,8 @@ def main():
     }
     held, was = {}, {}
     paused = False
-    alt_until = None  # set while Alt is held down for window switching
+    switching = False  # True while Alt is held down for window switching
+    next_step = 0.0
     rem_x = rem_y = rem_sx = rem_sy = 0.0
     last = time.perf_counter()
 
@@ -113,11 +114,11 @@ def main():
         key(vk, False)
 
     def end_switch():
-        """Let go of Alt, which picks the highlighted window."""
-        nonlocal alt_until
-        if alt_until is not None:
+        """Let go of Alt, which opens the highlighted window."""
+        nonlocal switching
+        if switching:
             key(0x12, False)
-            alt_until = None
+            switching = False
 
     def release_all():
         end_switch()
@@ -141,30 +142,36 @@ def main():
                 print("Paused" if paused else "Resumed")
             kb = pressed(pygame.CONTROLLER_BUTTON_X)
             esc = pressed(pygame.CONTROLLER_BUTTON_Y)
-            forward = pressed(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER)
-            back = pressed(pygame.CONTROLLER_BUTTON_LEFTSHOULDER)
             if paused:
                 continue
-            if forward or back:
-                if alt_until is None:
-                    key(0x12, True)   # Alt
-                    alt_until = now
-                if back:
-                    key(0x10, True)   # Shift
-                tap(0x09)             # Tab
-                if back:
-                    key(0x10, False)
-            if alt_until is not None:
-                if (pad.get_button(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER)
-                        or pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSHOULDER)):
-                    alt_until = now + SWITCH_LINGER
-                elif now >= alt_until:
-                    end_switch()
             if kb:
                 toggle_keyboard()
             if esc:
                 key(0x1B, True)
                 key(0x1B, False)
+
+            if pad.get_button(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER):
+                if not switching:
+                    for name, (down, up) in clicks.items():
+                        hold(name, False, lambda: None, lambda: mouse(up))
+                    key(0x12, True)   # Alt stays down until R is released
+                    tap(0x09)         # Tab opens the switcher
+                    switching = True
+                    next_step = now
+                x = stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX))
+                y = stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY))
+                if max(abs(x), abs(y)) < 0.25:   # stick centred: next push steps at once
+                    next_step = now
+                elif now >= next_step:
+                    if abs(x) >= abs(y):
+                        tap(0x27 if x > 0 else 0x25)
+                    else:
+                        tap(0x28 if y > 0 else 0x26)
+                    next_step = now + SWITCH_REPEAT
+                for button, vk in arrows.items():
+                    hold(vk, bool(pad.get_button(button)), lambda: key(vk, True), lambda: key(vk, False))
+                continue
+            end_switch()
 
             slow = PRECISION if pad.get_button(pygame.CONTROLLER_BUTTON_LEFTSTICK) else 1.0
             rem_x += stick(pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)) * POINTER_SPEED * slow * dt
