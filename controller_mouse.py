@@ -83,17 +83,26 @@ def button_test(pad):
     names = {getattr(pygame, n): n.replace("CONTROLLER_BUTTON_", "")
              for n in dir(pygame) if n.startswith("CONTROLLER_BUTTON_") and not n.endswith(("MAX", "INVALID"))}
     raw = pad.as_joystick()
-    print("Press one button at a time. Ctrl+C to stop.")
+    print(f"Controller: {raw.get_name()}")
+    print("Press one button at a time, leaving the sticks alone. Ctrl+C to stop.")
+    rest = [raw.get_axis(i) for i in range(raw.get_numaxes())]
     last = None
     while pad.attached():
         time.sleep(1 / 60)
         pygame.event.pump()
         mapped = [name for number, name in sorted(names.items()) if pad.get_button(number)]
-        numbers = [i for i in range(raw.get_numbuttons()) if raw.get_button(i)]
-        if (mapped, numbers) != last:
-            last = mapped, numbers
-            if mapped or numbers:
-                print(f"mapped: {mapped}   raw buttons: {numbers}")
+        for label, axis in (("ZL trigger", pygame.CONTROLLER_AXIS_TRIGGERLEFT),
+                            ("ZR trigger", pygame.CONTROLLER_AXIS_TRIGGERRIGHT)):
+            if pad.get_axis(axis) > 16000:
+                mapped.append(label)
+        buttons = [i for i in range(raw.get_numbuttons()) if raw.get_button(i)]
+        hats = [raw.get_hat(i) for i in range(raw.get_numhats()) if raw.get_hat(i) != (0, 0)]
+        axes = [i for i in range(len(rest)) if abs(raw.get_axis(i) - rest[i]) > 0.5]
+        state = mapped, buttons, hats, axes
+        if state != last:
+            last = state
+            if any(state):
+                print(f"mapped: {mapped}   raw buttons: {buttons}   hats: {hats}   axes: {axes}")
 
 
 def main():
